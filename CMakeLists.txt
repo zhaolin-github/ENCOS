@@ -24,7 +24,7 @@ if(NOT TARGET soem)
     add_subdirectory(external/SOEM)
 endif()
 
-find_package(Qt5 REQUIRED COMPONENTS Core Gui Widgets Network)
+find_package(Qt5 REQUIRED COMPONENTS Core Gui Widgets Network Quick QuickControls2 Qml)
 
 add_library(example_soem_core STATIC
     src/demo_timing.c
@@ -69,9 +69,31 @@ if(WIN32)
     target_link_libraries(udp_one_motor_bridge_test PRIVATE ws2_32)
 endif()
 
-add_executable(qt_motor_control_ui tools/qt_motor_control_ui.cpp)
+set(ENCOS_MOTOR_WINDOW_SOURCES
+    tools/inc/motor_control_window.h
+    tools/inc/telemetry_chart_widget.h
+    tools/src/motor_helpers.cpp
+    tools/src/motor_control_window.cpp
+    tools/src/ui/motor_control_ui.cpp
+    tools/src/ui/qml_bridge.cpp
+    tools/src/ui/telemetry_chart_widget.cpp
+    tools/src/network/motor_network.cpp
+    tools/src/unit_transfer.cpp
+)
+add_executable(qt_motor_control_ui tools/qt_motor_control_ui.cpp ${ENCOS_MOTOR_WINDOW_SOURCES})
+target_include_directories(qt_motor_control_ui PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tools/inc)
 set_target_properties(qt_motor_control_ui PROPERTIES AUTOMOC ON)
 target_link_libraries(qt_motor_control_ui PRIVATE example_soem_core Qt5::Core Qt5::Gui Qt5::Widgets Qt5::Network)
+
+add_executable(qt_motor_control_qml
+    tools/qt_motor_control_qml.cpp
+    tools/qml/motor_dashboard.qrc
+    ${ENCOS_MOTOR_WINDOW_SOURCES}
+)
+target_include_directories(qt_motor_control_qml PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tools/inc)
+set_target_properties(qt_motor_control_qml PROPERTIES AUTOMOC ON AUTORCC ON)
+target_link_libraries(qt_motor_control_qml PRIVATE example_soem_core Qt5::Core Qt5::Gui
+    Qt5::Widgets Qt5::Network Qt5::Quick Qt5::QuickControls2 Qt5::Qml)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_executable(socketcan_8motor_simulator tools/socketcan_8motor_simulator.cpp)

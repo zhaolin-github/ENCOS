@@ -445,6 +445,10 @@ int main(int argc, char **argv) {
               0) {
         const int motorId = static_cast<int>(command.can_id & CAN_SFF_MASK);
         if (motorId >= 1 && motorId <= kMotorCount) {
+          const std::string rawCommand = frameToHex(command);
+          std::printf("RX motor %d original data: %s\n", motorId,
+                      rawCommand.c_str());
+          std::fflush(stdout);
           MotorState &state = motors[static_cast<size_t>(motorId - 1)];
           can_frame ack{};
           const bool queryHandled =

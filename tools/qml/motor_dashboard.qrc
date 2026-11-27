@@ -1,0 +1,7 @@
+<RCC>
+  <qresource prefix="/qml">
+    <file>main.qml</file>
+    <file>Panel.qml</file>
+    <file>ValueField.qml</file>
+  </qresource>
+</RCC>

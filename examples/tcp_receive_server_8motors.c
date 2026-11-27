@@ -8,7 +8,6 @@
 
 #define SERVER_PORT 6000
 #define MAX_PACKET_SIZE 256
-#define MAX_MOTORS 8
 
 static void print_status(bool ok, const char *msg) {
   if (ok) {
@@ -27,37 +26,27 @@ typedef struct {
 } RawMotorFrame;
 #pragma pack(pop)
 
-static void print_raw_frame_hex(const RawMotorFrame *frame) {
-  printf("CAN id=%u flags=0x%02X len=%u data=", (unsigned)frame->can_id,
-         (unsigned)frame->flags, (unsigned)frame->len);
-  for (uint8_t i = 0; i < frame->len; ++i) {
-    printf("%02X ", frame->data[i]);
+static void print_motor_frame(const uint8_t *raw) {
+  RawMotorFrame frame = {0};
+  uint8_t *frame_bytes = (uint8_t *)&frame;
+  for (size_t i = 0; i < sizeof(frame); ++i) {
+    frame_bytes[i] = raw[i];
+  }
+  printf("motor id=%u flags=0x%02X len=%u raw=", (unsigned)frame.can_id,
+         (unsigned)frame.flags, (unsigned)frame.len);
+  for (size_t i = 0; i < sizeof(frame); ++i) {
+    printf("%02X ", raw[i]);
+  }
+  printf("data=");
+  if (frame.len <= sizeof(frame.data)) {
+    for (uint8_t i = 0; i < frame.len; ++i) {
+      printf("%02X ", frame.data[i]);
+    }
+  } else {
+    printf("invalid length");
   }
   printf("\n");
-}
-
-static void print_decoded_motor(const RawMotorFrame *frame) {
-  printf("motor(id=%u, flags=0x%02X, len=%u): ", (unsigned)frame->can_id,
-         (unsigned)frame->flags, (unsigned)frame->len);
-  for (uint8_t i = 0; i < frame->len; ++i) {
-    printf("%02X ", frame->data[i]);
-  }
-  printf("\n");
-}
-
-static size_t parse_motor_batch(const uint8_t *buf, size_t len,
-                                RawMotorFrame *frames, size_t max_frames) {
-  size_t out = 0;
-  size_t offset = 0;
-
-  while (offset + sizeof(RawMotorFrame) <= len && out < max_frames) {
-    RawMotorFrame frame;
-    memcpy(&frame, buf + offset, sizeof(frame));
-    frames[out++] = frame;
-    offset += sizeof(RawMotorFrame);
-  }
-
-  return out;
+  fflush(stdout);
 }
 
 int main(int argc, char **argv) {
@@ -89,8 +78,7 @@ int main(int argc, char **argv) {
     }
   }
 
-  struct sockaddr_in addr;
-  memset(&addr, 0, sizeof(addr));
+  struct sockaddr_in addr = {0};
   addr.sin_family = AF_INET;
   if (inet_pton(AF_INET, bind_ip, &addr.sin_addr) != 1) {
     fprintf(stderr, "Invalid IP address: %s\n", bind_ip);
@@ -136,27 +124,25 @@ int main(int argc, char **argv) {
     printf("\033[32m[OK]\033[0m TCP client connected: %s:%d\n", ipbuf,
            ntohs(client_addr.sin_port));
 
+    uint8_t raw[MAX_PACKET_SIZE] = {0};
+    size_t buffered = 0;
     while (1) {
-      uint8_t raw[MAX_PACKET_SIZE] = {0};
-      encos_ssize_t n = recv(client_fd, (char *)raw, sizeof(raw), 0);
+      encos_ssize_t n =
+          recv(client_fd, (char *)raw + buffered, sizeof(raw) - buffered, 0);
       if (n <= 0) {
         printf("TCP client disconnected\n");
         break;
       }
 
-      size_t count = 0;
-      RawMotorFrame frames[MAX_MOTORS] = {0};
-      count = parse_motor_batch(raw, (size_t)n, frames, MAX_MOTORS);
-
-      printf("Received TCP batch (%lld bytes), %zu frame(s)\n", (long long)n,
-             count);
-      if (count == 0) {
-        printf("No complete frame parsed\n");
-        continue;
+      buffered += (size_t)n;
+      size_t consumed = 0;
+      while (buffered - consumed >= sizeof(RawMotorFrame)) {
+        print_motor_frame(raw + consumed);
+        consumed += sizeof(RawMotorFrame);
       }
-
-      for (size_t i = 0; i < count; ++i) {
-        print_decoded_motor(&frames[i]);
+      buffered -= consumed;
+      for (size_t i = 0; i < buffered; ++i) {
+        raw[i] = raw[consumed + i];
       }
     }
 
